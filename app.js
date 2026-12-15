@@ -1,4 +1,4 @@
-const WORKER_URL = "https://scratch-helper.cglanovsky.workers.dev/";
+const WORKER_URL = "https://YOUR-WORKER-NAME.YOUR-SUBDOMAIN.workers.dev";
 const STORAGE_STEPS_KEY = "scratch_builder_saved_steps";
 
 // DOM Elements
@@ -52,11 +52,11 @@ function showError(message) {
 
 // --- Cloudflare Worker Proxy Call ---
 
-async function callAI({ contents, systemInstruction, jsonMode = false }) {
+async function callWorker(mode, contents) {
   const response = await fetch(WORKER_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ contents, systemInstruction, jsonMode }),
+    body: JSON.stringify({ mode, contents }),
   });
 
   const data = await response.json().catch(() => ({}));
@@ -65,52 +65,49 @@ async function callAI({ contents, systemInstruction, jsonMode = false }) {
     throw new Error(data.error || "Could not reach the AI. Please try again.");
   }
 
-  if (!data.text) {
+  if (!data.result) {
     throw new Error("The AI sent an empty reply. Please try again.");
   }
 
-  return data.text;
+  return data.result;
 }
 
 // --- Step 1 & 2: Summarize & Clarify ---
-
-const SUMMARY_SYSTEM_PROMPT = `
-You are helping a 3rd grader plan a game or app in Scratch.
-Summarize what you think the child wants their Scratch game or app to do.
-Rules:
-- Use very simple English written for an 8-year-old (3rd grade reading level).
-- Keep it short: 3 to 5 friendly sentences.
-- Do not mention Scratch code blocks yet.
-- Do not include markdown, bullet symbols, or headings.
-- If the user clarifies or changes something, update your whole summary to include their changes.
-`.trim();
 
 async function askForSummary(userMessage, isFreshStart) {
   showError("");
   setLoading(true);
 
-  if (isFreshStart) {
-    conversation = [];
-  }
-
+  const baseConversation = isFreshStart ? [] : conversation;
   const updatedConversation = [
-    ...conversation,
+    ...baseConversation,
     { role: "user", parts: [{ text: userMessage }] },
   ];
 
   try {
-    const reply = await callAI({
-      contents: updatedConversation,
-      systemInstruction: SUMMARY_SYSTEM_PROMPT,
-      jsonMode: false,
-    });
+    const result = await callWorker("summary", updatedConversation);
+
+    if (!result.allowed) {
+      // Do not save rejected turn into conversation and do not unlock Confirm
+      showError(
+        result.message ||
+          "I can only help make safe Scratch games! Try a different game idea."
+      );
+      if (isFreshStart) {
+        conversation = [];
+        showView(viewInput);
+      } else {
+        clarifyInput.value = "";
+      }
+      return;
+    }
 
     conversation = [
       ...updatedConversation,
-      { role: "model", parts: [{ text: reply }] },
+      { role: "model", parts: [{ text: result.message }] },
     ];
 
-    summaryText.textContent = reply;
+    summaryText.textContent = result.message;
     clarifyInput.value = "";
     showView(viewConfirm);
   } catch (err) {
@@ -141,51 +138,24 @@ clarifyInput.addEventListener("keydown", (e) => {
 
 // --- Step 3: Generate Scratch 3.0 Blockly Steps ---
 
-const STEPS_SYSTEM_PROMPT = `
-You are a Scratch 3.0 teacher helping a 3rd grader build the game or app they just confirmed.
-Turn their game idea into step-by-step instructions using real Scratch 3.0 toolbox categories (Motion, Looks, Sound, Events, Control, Sensing, Operators, Variables) and real Scratch 3.0 block syntax.
-
-Rules:
-- Split the build into 3 to 5 logical chunks (for example: Pick Your Characters, Make Your Hero Move, Add the Goal, Keep Score).
-- Put 2 to 4 short, clear steps in each chunk.
-- Use simple 3rd-grade language.
-- Every Scratch block MUST be wrapped in double curly braces {{...}} using valid scratchblocks syntax and ending with :: category (motion, looks, sound, events, control, sensing, operators, or variables):
-  * Number inputs use parentheses: {{move (10) steps :: motion}} or {{go to x: (0) y: (0) :: motion}}
-  * Text inputs use square brackets (never double quotes): {{say [You win!] for (2) seconds :: looks}}
-  * Dropdowns end with v inside square brackets: {{when [space v] key pressed :: events}}, {{go to [mouse-pointer v] :: motion}}
-  * Hat and C blocks: {{when green flag clicked :: events}}, {{forever :: control}}, {{repeat (10) :: control}}, {{if <touching [Star v]?> then :: control}}
-  * Boolean hexagons and reporter ovals: {{<touching [edge v]?> :: sensing}}, {{(pick random (1) to (10)) :: operators}}, {{change [score v] by (1) :: variables}}
-- Mention which color/category in the Scratch toolbox each block comes from.
-- Write steps so they sound natural when read aloud.
-`.trim();
-
 async function generateScratchSteps() {
   showError("");
   setLoading(true);
 
-  const requestContents = [
-    ...conversation,
-    {
-      role: "user",
-      parts: [
-        {
-          text: "Yes, that is right! Now give me the step-by-step Scratch toolbox block instructions in chunks.",
-        },
-      ],
-    },
-  ];
-
   try {
-    const raw = await callAI({
-      contents: requestContents,
-      systemInstruction: STEPS_SYSTEM_PROMPT,
-      jsonMode: true,
-    });
+    const result = await callWorker("steps", conversation);
 
-    const cleaned = raw.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-    const parsed = JSON.parse(cleaned);
+    if (!result.allowed) {
+      conversation = [];
+      showError(
+        result.refusalMessage ||
+          "I can only help make safe Scratch games! Try a different game idea."
+      );
+      showView(viewInput);
+      return;
+    }
 
-    if (!Array.isArray(parsed.chunks) || parsed.chunks.length === 0) {
+    if (!Array.isArray(result.chunks) || result.chunks.length === 0) {
       throw new Error("Could not read the steps. Please try again.");
     }
 
@@ -195,7 +165,7 @@ async function generateScratchSteps() {
         month: "long",
         day: "numeric",
       }),
-      chunks: parsed.chunks,
+      chunks: result.chunks,
     };
 
     localStorage.setItem(STORAGE_STEPS_KEY, JSON.stringify(savedPayload));
@@ -234,7 +204,6 @@ function createFallbackBlockSvg(rawCode) {
   const w = Math.round(textWidth + 28);
   const h = 38;
 
-  // Scratch 3.0 puzzle-piece stack block path (top notch + bottom tab)
   const d = [
     `M 0 4`,
     `A 4 4 0 0 1 4 0`,
@@ -300,7 +269,6 @@ function buildScratchBlockElement(blockCode) {
 
 function renderStepContent(li, stepText) {
   li.innerHTML = "";
-  // Supports {{block code :: category}} and legacy [block code] from earlier saves
   const tokenRegex = /\{\{([\s\S]+?)\}\}|\[([^\]]+)\]/g;
   let lastIndex = 0;
   let match;
