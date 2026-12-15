@@ -1,4 +1,4 @@
-const WORKER_URL = "https://YOUR-WORKER-NAME.YOUR-SUBDOMAIN.workers.dev";
+const WORKER_URL = "https://scratch-helper.cglanovsky.workers.dev/";
 const STORAGE_STEPS_KEY = "scratch_builder_saved_steps";
 
 // DOM Elements
