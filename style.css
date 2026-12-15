@@ -129,14 +129,6 @@ body {
   box-shadow: 0 2px 0 #6f3cd6;
 }
 
-.btn-gray {
-  background: #94a3b8;
-  box-shadow: 0 7px 0 #64748b;
-}
-.btn-gray:active:not(:disabled) {
-  box-shadow: 0 2px 0 #64748b;
-}
-
 /* Cards */
 .card {
   background: #ffffff;
@@ -208,22 +200,28 @@ body {
   padding-left: 26px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
 .step-list li {
   font-size: 1.28rem;
-  line-height: 1.55;
+  line-height: 1.65;
 }
 
-.scratch-block {
-  display: inline-block;
-  background: #fff3cd;
-  border: 2px solid #ffbf00;
-  border-radius: 10px;
-  padding: 1px 9px;
-  font-weight: 600;
-  color: #1f2937;
+/* Scratch 3.0 Blockly SVG Graphics */
+.scratch-svg-wrap {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin: 4px 4px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.scratch-svg-wrap svg {
+  display: block;
+  height: auto;
+  max-width: 100%;
 }
 
 /* Loading & Errors */
@@ -256,56 +254,6 @@ body {
   padding: 16px 20px;
   font-size: 1.2rem;
   margin-bottom: 20px;
-}
-
-/* API Key Corner Button & Modal */
-.key-corner-btn {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  border: 3px solid #cbd5e1;
-  background: #ffffff;
-  font-size: 1.2rem;
-  cursor: pointer;
-  opacity: 0.45;
-  transition: opacity 0.15s ease;
-}
-
-.key-corner-btn:hover {
-  opacity: 1;
-}
-
-.modal {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.modal-card {
-  width: 100%;
-  max-width: 460px;
-  background: #ffffff;
-  border-radius: 26px;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.modal-actions {
-  display: flex;
-  gap: 12px;
-}
-
-.modal-actions .btn {
-  flex: 1;
 }
 
 @media (max-width: 560px) {
