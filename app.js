@@ -10,7 +10,6 @@ const loadingEl = document.getElementById("loading");
 const btnSpeakPrompt = document.getElementById("btn-speak-prompt");
 const promptText = document.getElementById("prompt-text");
 const ideaInput = document.getElementById("idea-input");
-const btnSpeakIdea = document.getElementById("btn-speak-idea");
 const ideaError = document.getElementById("idea-error");
 const btnStart = document.getElementById("btn-start");
 
@@ -28,7 +27,7 @@ const stepsContainer = document.getElementById("steps-container");
 
 // App State
 let conversation = [];
-let speakingTarget = null; // null, "prompt", "idea", "summary", "clarify", or chunk index number
+let speakingTarget = null; // null, "prompt", "summary", "clarify", or chunk index number
 
 // --- View Helpers ---
 
@@ -344,7 +343,6 @@ function stopSpeech() {
 
 function updateSpeakButtons() {
   setSpeakButtonState(btnSpeakPrompt, speakingTarget === "prompt");
-  setSpeakButtonState(btnSpeakIdea, speakingTarget === "idea");
   setSpeakButtonState(btnSpeakSummary, speakingTarget === "summary");
   setSpeakButtonState(btnSpeakClarify, speakingTarget === "clarify");
 
@@ -388,16 +386,6 @@ btnSpeakPrompt.addEventListener("click", () => {
   const text = promptText.textContent.trim();
   if (!text) return;
   toggleSpeak(text, "prompt");
-});
-
-btnSpeakIdea.addEventListener("click", () => {
-  const text = ideaInput.value.trim() || ideaInput.placeholder.trim();
-  if (!text) return;
-  toggleSpeak(text, "idea");
-});
-
-ideaInput.addEventListener("input", () => {
-  if (speakingTarget === "idea") stopSpeech();
 });
 
 btnSpeakSummary.addEventListener("click", () => {
@@ -498,4 +486,3 @@ btnNew.addEventListener("click", () => {
   }
   showView(viewInput);
 })();
-```[cite: 2, 3, 4]
