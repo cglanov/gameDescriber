@@ -1,4 +1,4 @@
-const WORKER_URL = "https://scratch-helper.cglanovsky.workers.dev/";
+const WORKER_URL = "https://YOUR-WORKER-NAME.YOUR-SUBDOMAIN.workers.dev";
 const STORAGE_STEPS_KEY = "scratch_builder_saved_steps";
 
 // DOM Elements
@@ -139,32 +139,24 @@ clarifyInput.addEventListener("keydown", (e) => {
   }
 });
 
-// --- Step 3: Generate Scratch Block Steps ---
+// --- Step 3: Generate Scratch 3.0 Blockly Steps ---
 
 const STEPS_SYSTEM_PROMPT = `
 You are a Scratch 3.0 teacher helping a 3rd grader build the game or app they just confirmed.
-Turn their game idea into step-by-step instructions using real Scratch 3.0 toolbox categories (Motion, Looks, Sound, Events, Control, Sensing, Operators, Variables) and real Scratch block names.
-
-Return ONLY valid JSON with this exact structure:
-{
-  "chunks": [
-    {
-      "title": "Short chunk title",
-      "steps": [
-        "Step 1 text...",
-        "Step 2 text..."
-      ]
-    }
-  ]
-}
+Turn their game idea into step-by-step instructions using real Scratch 3.0 toolbox categories (Motion, Looks, Sound, Events, Control, Sensing, Operators, Variables) and real Scratch 3.0 block syntax.
 
 Rules:
-- Split the build into 3 to 6 logical chunks (for example: Pick Your Characters, Make Your Hero Move, Add the Goal, Keep Score).
-- Put 2 to 5 short, clear steps in each chunk.
+- Split the build into 3 to 5 logical chunks (for example: Pick Your Characters, Make Your Hero Move, Add the Goal, Keep Score).
+- Put 2 to 4 short, clear steps in each chunk.
 - Use simple 3rd-grade language.
-- Wrap exact Scratch block names in square brackets, like [when green flag clicked], [forever], or [move 10 steps].
+- Every Scratch block MUST be wrapped in double curly braces {{...}} using valid scratchblocks syntax and ending with :: category (motion, looks, sound, events, control, sensing, operators, or variables):
+  * Number inputs use parentheses: {{move (10) steps :: motion}} or {{go to x: (0) y: (0) :: motion}}
+  * Text inputs use square brackets (never double quotes): {{say [You win!] for (2) seconds :: looks}}
+  * Dropdowns end with v inside square brackets: {{when [space v] key pressed :: events}}, {{go to [mouse-pointer v] :: motion}}
+  * Hat and C blocks: {{when green flag clicked :: events}}, {{forever :: control}}, {{repeat (10) :: control}}, {{if <touching [Star v]?> then :: control}}
+  * Boolean hexagons and reporter ovals: {{<touching [edge v]?> :: sensing}}, {{(pick random (1) to (10)) :: operators}}, {{change [score v] by (1) :: variables}}
 - Mention which color/category in the Scratch toolbox each block comes from.
-- Write steps so they sound natural when read aloud by text-to-speech.
+- Write steps so they sound natural when read aloud.
 `.trim();
 
 async function generateScratchSteps() {
@@ -218,21 +210,132 @@ async function generateScratchSteps() {
 
 btnConfirm.addEventListener("click", generateScratchSteps);
 
-// --- Render Steps & Read Aloud ---
+// --- Scratch 3.0 Blockly SVG Rendering ---
 
-function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
+const CATEGORY_COLORS = {
+  motion: { fill: "#4C97FF", stroke: "#3373CC" },
+  looks: { fill: "#9966FF", stroke: "#774DCB" },
+  sound: { fill: "#CF63CF", stroke: "#BD42BD" },
+  events: { fill: "#FFBF00", stroke: "#CC9900" },
+  control: { fill: "#FFAB19", stroke: "#CF8B17" },
+  sensing: { fill: "#5CB1D6", stroke: "#2E8EB8" },
+  operators: { fill: "#59C059", stroke: "#389438" },
+  variables: { fill: "#FF8C1A", stroke: "#DB6E00" },
+  custom: { fill: "#FF6680", stroke: "#FF3355" },
+};
+
+function createFallbackBlockSvg(rawCode) {
+  const catMatch = rawCode.match(/::\s*([a-z]+)/i);
+  const category = catMatch ? catMatch[1].toLowerCase() : "motion";
+  const palette = CATEGORY_COLORS[category] || CATEGORY_COLORS.motion;
+  const label = rawCode.replace(/\s*::\s*[a-z]+/gi, "").trim();
+
+  const textWidth = Math.max(90, label.length * 8.6);
+  const w = Math.round(textWidth + 28);
+  const h = 38;
+
+  // Scratch 3.0 puzzle-piece stack block path (top notch + bottom tab)
+  const d = [
+    `M 0 4`,
+    `A 4 4 0 0 1 4 0`,
+    `L 12 0 L 16 4 L 28 4 L 32 0`,
+    `L ${w - 4} 0 A 4 4 0 0 1 ${w} 4`,
+    `L ${w} ${h - 4} A 4 4 0 0 1 ${w - 4} ${h}`,
+    `L 32 ${h} L 28 ${h + 4} L 16 ${h + 4} L 12 ${h}`,
+    `L 4 ${h} A 4 4 0 0 1 0 ${h - 4}`,
+    `Z`,
+  ].join(" ");
+
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("width", String(w + 2));
+  svg.setAttribute("height", String(h + 6));
+  svg.setAttribute("viewBox", `-1 -1 ${w + 2} ${h + 6}`);
+
+  const path = document.createElementNS(svgNS, "path");
+  path.setAttribute("d", d);
+  path.setAttribute("fill", palette.fill);
+  path.setAttribute("stroke", palette.stroke);
+  path.setAttribute("stroke-width", "1.5");
+
+  const text = document.createElementNS(svgNS, "text");
+  text.setAttribute("x", "12");
+  text.setAttribute("y", "24");
+  text.setAttribute("fill", "#FFFFFF");
+  text.setAttribute("font-family", "Helvetica Neue, Helvetica, Arial, sans-serif");
+  text.setAttribute("font-size", "14");
+  text.setAttribute("font-weight", "700");
+  text.textContent = label;
+
+  svg.appendChild(path);
+  svg.appendChild(text);
+  return svg;
 }
 
-function formatStepHtml(stepText) {
-  const safe = escapeHtml(stepText);
-  return safe.replace(/\[([^\]]+)\]/g, '<span class="scratch-block">$1</span>');
+function buildScratchBlockElement(blockCode) {
+  const wrap = document.createElement("span");
+  wrap.className = "scratch-svg-wrap";
+  wrap.setAttribute("role", "img");
+  wrap.setAttribute("aria-label", cleanBlockForSpeech(blockCode));
+
+  if (window.scratchblocks) {
+    try {
+      const doc = window.scratchblocks.parse(blockCode);
+      const svg = window.scratchblocks.render(doc, {
+        style: "scratch3",
+        scale: 0.72,
+      });
+      if (svg) {
+        wrap.appendChild(svg);
+        return wrap;
+      }
+    } catch {
+      // Fall through to local Scratch SVG generator
+    }
+  }
+
+  wrap.appendChild(createFallbackBlockSvg(blockCode));
+  return wrap;
 }
 
-function stripBracketsForSpeech(text) {
-  return text.replace(/\[([^\]]+)\]/g, "$1");
+function renderStepContent(li, stepText) {
+  li.innerHTML = "";
+  // Supports {{block code :: category}} and legacy [block code] from earlier saves
+  const tokenRegex = /\{\{([\s\S]+?)\}\}|\[([^\]]+)\]/g;
+  let lastIndex = 0;
+  let match;
+
+  while ((match = tokenRegex.exec(stepText)) !== null) {
+    if (match.index > lastIndex) {
+      li.appendChild(
+        document.createTextNode(stepText.slice(lastIndex, match.index))
+      );
+    }
+    const blockCode = (match[1] || match[2]).trim();
+    li.appendChild(buildScratchBlockElement(blockCode));
+    lastIndex = tokenRegex.lastIndex;
+  }
+
+  if (lastIndex < stepText.length) {
+    li.appendChild(document.createTextNode(stepText.slice(lastIndex)));
+  }
+}
+
+// --- Read Aloud (Text-to-Speech) ---
+
+function cleanBlockForSpeech(blockCode) {
+  return blockCode
+    .replace(/\s*::\s*[a-z]+/gi, "")
+    .replace(/\[([^\]]+?)\s+v\]/g, "$1")
+    .replace(/[\[\]()<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function cleanStepForSpeech(stepText) {
+  return stepText
+    .replace(/\{\{([\s\S]+?)\}\}/g, (_, code) => cleanBlockForSpeech(code))
+    .replace(/\[([^\]]+)\]/g, (_, code) => cleanBlockForSpeech(code));
 }
 
 function stopSpeech() {
@@ -275,7 +378,7 @@ function toggleReadChunk(chunk, index) {
   const spokenParts = [
     chunk.title,
     ...chunk.steps.map(
-      (step, i) => `Step ${i + 1}. ${stripBracketsForSpeech(step)}`
+      (step, i) => `Step ${i + 1}. ${cleanStepForSpeech(step)}`
     ),
   ];
 
@@ -326,7 +429,7 @@ function renderSteps(data) {
 
     chunk.steps.forEach((step) => {
       const li = document.createElement("li");
-      li.innerHTML = formatStepHtml(step);
+      renderStepContent(li, step);
       list.appendChild(li);
     });
 
