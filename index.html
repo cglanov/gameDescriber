@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scratch Builder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app">
+    <div id="error-box" class="error-box hidden" role="alert"></div>
+
+    <!-- 1. Enter Game Idea -->
+    <section id="view-input" class="view">
+      <textarea
+        id="idea-input"
+        class="big-input"
+        rows="5"
+        placeholder="What Scratch game do you want to make?"
+      ></textarea>
+      <button id="btn-start" class="btn btn-blue btn-full" type="button">
+        Go!
+      </button>
+    </section>
+
+    <!-- 2. Summary & Clarify -->
+    <section id="view-confirm" class="view hidden">
+      <div class="card summary-card">
+        <div id="summary-text" class="summary-text"></div>
+      </div>
+
+      <button id="btn-confirm" class="btn btn-green btn-full" type="button">
+        Yes, Make My Steps!
+      </button>
+
+      <div class="clarify-row">
+        <input
+          id="clarify-input"
+          class="small-input"
+          type="text"
+          placeholder="Want to change something? Type it here..."
+        />
+        <button id="btn-clarify" class="btn btn-orange" type="button">
+          Change It
+        </button>
+      </div>
+    </section>
+
+    <!-- 3. Saved Steps View -->
+    <section id="view-steps" class="view hidden">
+      <div class="top-bar">
+        <time id="steps-date" class="steps-date"></time>
+        <button id="btn-new" class="btn btn-red" type="button">
+          New Game
+        </button>
+      </div>
+      <div id="steps-container" class="chunks"></div>
+    </section>
+
+    <!-- Loading Indicator -->
+    <div id="loading" class="loading hidden" aria-live="polite">
+      <div class="spinner"></div>
+    </div>
+  </main>
+
+  <!-- Unobtrusive API Key Button -->
+  <button id="btn-open-key" class="key-corner-btn" type="button" title="API Key" aria-label="API Key">
+    🔑
+  </button>
+
+  <!-- API Key Modal -->
+  <div id="key-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <input
+        id="key-input"
+        class="small-input"
+        type="password"
+        placeholder="Paste Gemini API key"
+        autocomplete="off"
+      />
+      <div class="modal-actions">
+        <button id="btn-save-key" class="btn btn-green" type="button">Save</button>
+        <button id="btn-cancel-key" class="btn btn-gray" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
