@@ -138,6 +138,12 @@ body {
   box-shadow: 0 6px 0 #dbeafe;
 }
 
+.summary-header {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 14px;
+}
+
 .summary-text {
   font-size: 1.4rem;
   line-height: 1.55;
