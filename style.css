@@ -211,7 +211,7 @@ body {
   flex-shrink: 0;
 }
 
-/* Steps View */
+/* Steps & Build Parts View */
 .top-bar {
   display: flex;
   align-items: center;
@@ -224,6 +224,72 @@ body {
   font-size: 1.35rem;
   font-weight: 700;
   color: #475569;
+}
+
+.parts-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.parts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.parts-title {
+  margin: 0;
+  font-size: 1.55rem;
+  color: #1e3a8a;
+}
+
+.parts-hint {
+  margin: 0;
+  font-size: 1.22rem;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.part-buttons-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.btn-part {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  font-size: 1.32rem;
+  padding: 16px 22px;
+}
+
+.btn-part-badge {
+  font-size: 1rem;
+  background: rgba(255, 255, 255, 0.24);
+  padding: 4px 12px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.btn-part.is-active {
+  outline: 5px solid #1e3a8a;
+  outline-offset: 2px;
+}
+
+.active-part-banner {
+  background: #dbeafe;
+  border: 4px solid #93c5fd;
+  color: #1e3a8a;
+  border-radius: 22px;
+  padding: 16px 22px;
+  font-size: 1.45rem;
+  font-weight: 700;
+  text-align: center;
 }
 
 .chunks {
@@ -263,6 +329,17 @@ body {
 .step-list li {
   font-size: 1.28rem;
   line-height: 1.65;
+}
+
+.step-link {
+  color: #2563eb;
+  font-weight: 700;
+  text-decoration: underline;
+  word-break: break-word;
+}
+
+.step-link:hover {
+  color: #1d4ed8;
 }
 
 /* Scratch 3.0 Blockly SVG Graphics */
@@ -327,5 +404,11 @@ body {
 
   .clarify-input-wrap {
     width: 100%;
+  }
+
+  .btn-part {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
   }
 }
