@@ -6,16 +6,21 @@ const viewInput = document.getElementById("view-input");
 const viewConfirm = document.getElementById("view-confirm");
 const viewSteps = document.getElementById("view-steps");
 const loadingEl = document.getElementById("loading");
-const errorBox = document.getElementById("error-box");
 
+const btnSpeakPrompt = document.getElementById("btn-speak-prompt");
+const promptText = document.getElementById("prompt-text");
 const ideaInput = document.getElementById("idea-input");
+const btnSpeakIdea = document.getElementById("btn-speak-idea");
+const ideaError = document.getElementById("idea-error");
 const btnStart = document.getElementById("btn-start");
 
 const btnSpeakSummary = document.getElementById("btn-speak-summary");
 const summaryText = document.getElementById("summary-text");
 const btnConfirm = document.getElementById("btn-confirm");
 const clarifyInput = document.getElementById("clarify-input");
+const btnSpeakClarify = document.getElementById("btn-speak-clarify");
 const btnClarify = document.getElementById("btn-clarify");
+const clarifyError = document.getElementById("clarify-error");
 
 const stepsDateEl = document.getElementById("steps-date");
 const btnNew = document.getElementById("btn-new");
@@ -23,7 +28,7 @@ const stepsContainer = document.getElementById("steps-container");
 
 // App State
 let conversation = [];
-let speakingTarget = null; // null, "summary", or chunk index number
+let speakingTarget = null; // null, "prompt", "idea", "summary", "clarify", or chunk index number
 
 // --- View Helpers ---
 
@@ -41,14 +46,19 @@ function setLoading(isLoading) {
   btnClarify.disabled = isLoading;
 }
 
-function showError(message) {
-  if (!message) {
-    errorBox.classList.add("hidden");
-    errorBox.textContent = "";
-    return;
-  }
-  errorBox.textContent = message;
-  errorBox.classList.remove("hidden");
+function showError(message, target) {
+  ideaError.classList.add("hidden");
+  ideaError.textContent = "";
+  clarifyError.classList.add("hidden");
+  clarifyError.textContent = "";
+
+  if (!message) return;
+
+  const activeTarget =
+    target || (!viewConfirm.classList.contains("hidden") ? "clarify" : "idea");
+  const box = activeTarget === "clarify" ? clarifyError : ideaError;
+  box.textContent = message;
+  box.classList.remove("hidden");
 }
 
 // --- Cloudflare Worker Proxy Call ---
@@ -76,6 +86,7 @@ async function callWorker(mode, contents) {
 // --- Step 1 & 2: Summarize & Clarify ---
 
 async function askForSummary(userMessage, isFreshStart) {
+  const errorTarget = isFreshStart ? "idea" : "clarify";
   stopSpeech();
   showError("");
   setLoading(true);
@@ -92,7 +103,8 @@ async function askForSummary(userMessage, isFreshStart) {
     if (!result.allowed) {
       showError(
         result.message ||
-          "I can only help make safe Scratch games! Try a different game idea."
+          "I can only help make safe Scratch games! Try a different game idea.",
+        errorTarget
       );
       if (isFreshStart) {
         conversation = [];
@@ -112,7 +124,7 @@ async function askForSummary(userMessage, isFreshStart) {
     clarifyInput.value = "";
     showView(viewConfirm);
   } catch (err) {
-    showError(err.message);
+    showError(err.message, errorTarget);
   } finally {
     setLoading(false);
   }
@@ -149,11 +161,12 @@ async function generateScratchSteps() {
 
     if (!result.allowed) {
       conversation = [];
+      showView(viewInput);
       showError(
         result.refusalMessage ||
-          "I can only help make safe Scratch games! Try a different game idea."
+          "I can only help make safe Scratch games! Try a different game idea.",
+        "idea"
       );
-      showView(viewInput);
       return;
     }
 
@@ -174,7 +187,7 @@ async function generateScratchSteps() {
     renderSteps(savedPayload);
     showView(viewSteps);
   } catch (err) {
-    showError(err.message);
+    showError(err.message, "clarify");
   } finally {
     setLoading(false);
   }
@@ -330,7 +343,10 @@ function stopSpeech() {
 }
 
 function updateSpeakButtons() {
+  setSpeakButtonState(btnSpeakPrompt, speakingTarget === "prompt");
+  setSpeakButtonState(btnSpeakIdea, speakingTarget === "idea");
   setSpeakButtonState(btnSpeakSummary, speakingTarget === "summary");
+  setSpeakButtonState(btnSpeakClarify, speakingTarget === "clarify");
 
   const buttons = stepsContainer.querySelectorAll(".btn-speak");
   buttons.forEach((btn) => {
@@ -368,10 +384,36 @@ function toggleSpeak(text, target) {
   window.speechSynthesis.speak(utterance);
 }
 
+btnSpeakPrompt.addEventListener("click", () => {
+  const text = promptText.textContent.trim();
+  if (!text) return;
+  toggleSpeak(text, "prompt");
+});
+
+btnSpeakIdea.addEventListener("click", () => {
+  const text = ideaInput.value.trim() || ideaInput.placeholder.trim();
+  if (!text) return;
+  toggleSpeak(text, "idea");
+});
+
+ideaInput.addEventListener("input", () => {
+  if (speakingTarget === "idea") stopSpeech();
+});
+
 btnSpeakSummary.addEventListener("click", () => {
   const text = summaryText.textContent.trim();
   if (!text) return;
   toggleSpeak(text, "summary");
+});
+
+btnSpeakClarify.addEventListener("click", () => {
+  const text = clarifyInput.value.trim() || clarifyInput.placeholder.trim();
+  if (!text) return;
+  toggleSpeak(text, "clarify");
+});
+
+clarifyInput.addEventListener("input", () => {
+  if (speakingTarget === "clarify") stopSpeech();
 });
 
 function toggleReadChunk(chunk, index) {
@@ -456,3 +498,4 @@ btnNew.addEventListener("click", () => {
   }
   showView(viewInput);
 })();
+```[cite: 2, 3, 4]
