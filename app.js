@@ -23,13 +23,19 @@ const clarifyError = document.getElementById("clarify-error");
 
 const stepsDateEl = document.getElementById("steps-date");
 const btnNew = document.getElementById("btn-new");
+const btnSpeakParts = document.getElementById("btn-speak-parts");
+const partsHint = document.getElementById("parts-hint");
+const partButtonsEl = document.getElementById("part-buttons");
+const stepsError = document.getElementById("steps-error");
+const activePartBanner = document.getElementById("active-part-banner");
 const stepsContainer = document.getElementById("steps-container");
 
 // App State
 let conversation = [];
-let speakingTarget = null; // null, "prompt", "summary", "clarify", or chunk index number
+let projectPlan = null; // { createdAt, conversation, parts: [{ id, label, prompt, chunks }], activePartId }
+let speakingTarget = null; // null, "prompt", "summary", "clarify", "parts", or chunk index number
 
-// --- View Helpers ---
+// --- View & Storage Helpers ---
 
 function showView(view) {
   viewInput.classList.add("hidden");
@@ -43,6 +49,11 @@ function setLoading(isLoading) {
   btnStart.disabled = isLoading;
   btnConfirm.disabled = isLoading;
   btnClarify.disabled = isLoading;
+
+  const partBtns = partButtonsEl.querySelectorAll(".btn-part");
+  partBtns.forEach((btn) => {
+    btn.disabled = isLoading;
+  });
 }
 
 function showError(message, target) {
@@ -50,23 +61,45 @@ function showError(message, target) {
   ideaError.textContent = "";
   clarifyError.classList.add("hidden");
   clarifyError.textContent = "";
+  stepsError.classList.add("hidden");
+  stepsError.textContent = "";
 
   if (!message) return;
 
-  const activeTarget =
-    target || (!viewConfirm.classList.contains("hidden") ? "clarify" : "idea");
-  const box = activeTarget === "clarify" ? clarifyError : ideaError;
+  let activeTarget = target;
+  if (!activeTarget) {
+    if (!viewSteps.classList.contains("hidden")) {
+      activeTarget = "steps";
+    } else if (!viewConfirm.classList.contains("hidden")) {
+      activeTarget = "clarify";
+    } else {
+      activeTarget = "idea";
+    }
+  }
+
+  const box =
+    activeTarget === "steps"
+      ? stepsError
+      : activeTarget === "clarify"
+      ? clarifyError
+      : ideaError;
+
   box.textContent = message;
   box.classList.remove("hidden");
 }
 
+function saveProjectPlan() {
+  if (!projectPlan) return;
+  localStorage.setItem(STORAGE_STEPS_KEY, JSON.stringify(projectPlan));
+}
+
 // --- Cloudflare Worker Proxy Call ---
 
-async function callWorker(mode, contents) {
+async function callWorker(mode, contents, extraPayload = {}) {
   const response = await fetch(WORKER_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode, contents }),
+    body: JSON.stringify({ mode, contents, ...extraPayload }),
   });
 
   const data = await response.json().catch(() => ({}));
@@ -148,15 +181,15 @@ clarifyInput.addEventListener("keydown", (e) => {
   }
 });
 
-// --- Step 3: Generate Scratch 3.0 Blockly Steps ---
+// --- Step 3: Generate Build Part Buttons (AI-Written Prompts) ---
 
-async function generateScratchSteps() {
+async function generateBuildPlan() {
   stopSpeech();
   showError("");
   setLoading(true);
 
   try {
-    const result = await callWorker("steps", conversation);
+    const result = await callWorker("plan", conversation);
 
     if (!result.allowed) {
       conversation = [];
@@ -169,21 +202,33 @@ async function generateScratchSteps() {
       return;
     }
 
-    if (!Array.isArray(result.chunks) || result.chunks.length === 0) {
-      throw new Error("Could not read the steps. Please try again.");
+    if (!Array.isArray(result.parts) || result.parts.length === 0) {
+      throw new Error("Could not create the game parts. Please try again.");
     }
 
-    const savedPayload = {
+    const normalizedParts = result.parts.map((part, idx) => ({
+      id: part.id || `part-${idx + 1}`,
+      label:
+        idx === 0
+          ? "Part 1: Create Assets"
+          : part.label || `Part ${idx + 1}: Build Code`,
+      prompt: part.prompt,
+      chunks: null,
+    }));
+
+    projectPlan = {
       createdAt: new Date().toLocaleDateString(undefined, {
         year: "numeric",
         month: "long",
         day: "numeric",
       }),
-      chunks: result.chunks,
+      conversation,
+      parts: normalizedParts,
+      activePartId: null,
     };
 
-    localStorage.setItem(STORAGE_STEPS_KEY, JSON.stringify(savedPayload));
-    renderSteps(savedPayload);
+    saveProjectPlan();
+    renderProjectWorkspace();
     showView(viewSteps);
   } catch (err) {
     showError(err.message, "clarify");
@@ -192,7 +237,60 @@ async function generateScratchSteps() {
   }
 }
 
-btnConfirm.addEventListener("click", generateScratchSteps);
+btnConfirm.addEventListener("click", generateBuildPlan);
+
+// --- Step 4: Launch or Load Cached Part Steps ---
+
+async function openPart(partId) {
+  if (!projectPlan) return;
+  const part = projectPlan.parts.find((p) => p.id === partId);
+  if (!part) return;
+
+  stopSpeech();
+  showError("");
+
+  // If this part was already generated once, display from localStorage without calling the AI
+  if (Array.isArray(part.chunks) && part.chunks.length > 0) {
+    projectPlan.activePartId = part.id;
+    saveProjectPlan();
+    renderProjectWorkspace();
+    activePartBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return;
+  }
+
+  // Otherwise, launch the AI-written prompt for this part and cache the result
+  setLoading(true);
+
+  try {
+    const result = await callWorker("part_steps", projectPlan.conversation, {
+      partPrompt: part.prompt,
+      partLabel: part.label,
+    });
+
+    if (!result.allowed) {
+      showError(
+        result.refusalMessage ||
+          "I can only help make safe Scratch games! Try a different game idea.",
+        "steps"
+      );
+      return;
+    }
+
+    if (!Array.isArray(result.chunks) || result.chunks.length === 0) {
+      throw new Error("Could not read the steps. Please press the button again.");
+    }
+
+    part.chunks = result.chunks;
+    projectPlan.activePartId = part.id;
+    saveProjectPlan();
+    renderProjectWorkspace();
+    activePartBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (err) {
+    showError(err.message, "steps");
+  } finally {
+    setLoading(false);
+  }
+}
 
 // --- Scratch 3.0 Blockly SVG Rendering ---
 
@@ -281,9 +379,33 @@ function buildScratchBlockElement(blockCode) {
   return wrap;
 }
 
+function createLinkElement(rawUrl) {
+  const trailingMatch = rawUrl.match(/[.,!?]+$/);
+  const trailingPunct = trailingMatch ? trailingMatch[0] : "";
+  const cleanUrl = trailingPunct
+    ? rawUrl.slice(0, -trailingPunct.length)
+    : rawUrl;
+
+  const frag = document.createDocumentFragment();
+  const a = document.createElement("a");
+  a.href = cleanUrl;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.className = "step-link";
+  a.textContent = cleanUrl.includes("musiclab.chromeexperiments.com")
+    ? "Chrome Music Lab (musiclab.chromeexperiments.com)"
+    : cleanUrl;
+
+  frag.appendChild(a);
+  if (trailingPunct) {
+    frag.appendChild(document.createTextNode(trailingPunct));
+  }
+  return frag;
+}
+
 function renderStepContent(li, stepText) {
   li.innerHTML = "";
-  const tokenRegex = /\{\{([\s\S]+?)\}\}|\[([^\]]+)\]/g;
+  const tokenRegex = /\{\{([\s\S]+?)\}\}|(https?:\/\/[^\s<>"')]+)/g;
   let lastIndex = 0;
   let match;
 
@@ -293,8 +415,14 @@ function renderStepContent(li, stepText) {
         document.createTextNode(stepText.slice(lastIndex, match.index))
       );
     }
-    const blockCode = (match[1] || match[2]).trim();
-    li.appendChild(buildScratchBlockElement(blockCode));
+
+    if (match[1]) {
+      const blockCode = match[1].trim();
+      li.appendChild(buildScratchBlockElement(blockCode));
+    } else if (match[2]) {
+      li.appendChild(createLinkElement(match[2]));
+    }
+
     lastIndex = tokenRegex.lastIndex;
   }
 
@@ -317,7 +445,8 @@ function cleanBlockForSpeech(blockCode) {
 function cleanStepForSpeech(stepText) {
   return stepText
     .replace(/\{\{([\s\S]+?)\}\}/g, (_, code) => cleanBlockForSpeech(code))
-    .replace(/\[([^\]]+)\]/g, (_, code) => cleanBlockForSpeech(code));
+    .replace(/https?:\/\/musiclab\.chromeexperiments\.com\/?/gi, "Chrome Music Lab")
+    .replace(/https?:\/\/[^\s<>"')]+/g, "the website link");
 }
 
 function setSpeakButtonState(btn, isSpeaking) {
@@ -345,6 +474,7 @@ function updateSpeakButtons() {
   setSpeakButtonState(btnSpeakPrompt, speakingTarget === "prompt");
   setSpeakButtonState(btnSpeakSummary, speakingTarget === "summary");
   setSpeakButtonState(btnSpeakClarify, speakingTarget === "clarify");
+  setSpeakButtonState(btnSpeakParts, speakingTarget === "parts");
 
   const buttons = stepsContainer.querySelectorAll(".btn-speak");
   buttons.forEach((btn) => {
@@ -404,6 +534,12 @@ clarifyInput.addEventListener("input", () => {
   if (speakingTarget === "clarify") stopSpeech();
 });
 
+btnSpeakParts.addEventListener("click", () => {
+  if (!projectPlan || !Array.isArray(projectPlan.parts)) return;
+  const labels = projectPlan.parts.map((p) => p.label).join(". ");
+  toggleSpeak(`${partsHint.textContent.trim()} ${labels}`, "parts");
+});
+
 function toggleReadChunk(chunk, index) {
   const spokenParts = [
     chunk.title,
@@ -414,12 +550,63 @@ function toggleReadChunk(chunk, index) {
   toggleSpeak(spokenParts.join(". "), index);
 }
 
-function renderSteps(data) {
+// --- Render Workspace (Part Buttons + Active Part Chunks) ---
+
+function renderProjectWorkspace() {
+  if (!projectPlan) return;
   stopSpeech();
-  stepsDateEl.textContent = data.createdAt;
+
+  stepsDateEl.textContent = projectPlan.createdAt;
+  partButtonsEl.innerHTML = "";
+
+  projectPlan.parts.forEach((part, index) => {
+    const isCached = Array.isArray(part.chunks) && part.chunks.length > 0;
+    const isActive = projectPlan.activePartId === part.id;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `btn btn-part ${index === 0 ? "btn-green" : "btn-blue"}${
+      isActive ? " is-active" : ""
+    }`;
+
+    const labelSpan = document.createElement("span");
+    labelSpan.textContent = part.label;
+
+    const badgeSpan = document.createElement("span");
+    badgeSpan.className = "btn-part-badge";
+    badgeSpan.textContent = isCached ? "✅ Ready" : "✨ Build";
+
+    btn.appendChild(labelSpan);
+    btn.appendChild(badgeSpan);
+    btn.addEventListener("click", () => openPart(part.id));
+
+    partButtonsEl.appendChild(btn);
+  });
+
+  const activePart = projectPlan.parts.find(
+    (p) => p.id === projectPlan.activePartId
+  );
+
+  if (
+    !activePart ||
+    !Array.isArray(activePart.chunks) ||
+    activePart.chunks.length === 0
+  ) {
+    activePartBanner.classList.add("hidden");
+    activePartBanner.textContent = "";
+    stepsContainer.innerHTML = "";
+    return;
+  }
+
+  activePartBanner.textContent = activePart.label;
+  activePartBanner.classList.remove("hidden");
+  renderSteps(activePart.chunks);
+}
+
+function renderSteps(chunks) {
   stepsContainer.innerHTML = "";
 
-  data.chunks.forEach((chunk, index) => {
+  chunks.forEach((chunk, index) => {
     const card = document.createElement("article");
     card.className = "card";
 
@@ -462,21 +649,26 @@ btnNew.addEventListener("click", () => {
   stopSpeech();
   localStorage.removeItem(STORAGE_STEPS_KEY);
   conversation = [];
+  projectPlan = null;
   ideaInput.value = "";
   clarifyInput.value = "";
   showError("");
   showView(viewInput);
 });
 
-// --- Load Saved Steps on Startup ---
+// --- Load Saved Plan & Cached Steps on Startup ---
 
 (function init() {
   const saved = localStorage.getItem(STORAGE_STEPS_KEY);
   if (saved) {
     try {
       const parsed = JSON.parse(saved);
-      if (parsed && Array.isArray(parsed.chunks) && parsed.chunks.length > 0) {
-        renderSteps(parsed);
+      if (parsed && Array.isArray(parsed.parts) && parsed.parts.length > 0) {
+        projectPlan = parsed;
+        conversation = Array.isArray(parsed.conversation)
+          ? parsed.conversation
+          : [];
+        renderProjectWorkspace();
         showView(viewSteps);
         return;
       }
