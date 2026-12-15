@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Scratch Builder</title>
+  <title>Scratch Coding Assistant</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -11,17 +11,46 @@
 </head>
 <body>
   <main class="app">
-    <div id="error-box" class="error-box hidden" role="alert"></div>
+    <header class="app-header">
+      <img
+        src="logo.png"
+        alt="SCRATCH"
+        width="512"
+        height="162"
+        class="app-logo"
+      />
+      <h1 class="app-title">CODING ASSISTANT</h1>
+    </header>
 
     <!-- 1. Enter Game Idea -->
     <section id="view-input" class="view">
-      <textarea
-        id="idea-input"
-        class="big-input"
-        rows="5"
-        maxlength="400"
-        placeholder="What Scratch game do you want to make?"
-      ></textarea>
+      <div class="card prompt-card">
+        <div class="prompt-header">
+          <button id="btn-speak-prompt" class="btn btn-purple btn-speak" type="button">
+            🔊 Read Aloud
+          </button>
+        </div>
+        <p id="prompt-text" class="prompt-text">Tell all about a game you imagine building on Scratch. What pictures will it show on the screen? How will things move or change? What will the player do to make things happen in the game? How does the player win? What makes the player lose?</p>
+      </div>
+
+      <div class="input-field-block">
+        <div class="textarea-wrap">
+          <textarea
+            id="idea-input"
+            class="big-input"
+            rows="5"
+            maxlength="400"
+            placeholder="What Scratch game do you want to make?"
+          ></textarea>
+          <div class="input-actions">
+            <button id="btn-speak-idea" class="btn btn-purple btn-speak" type="button">
+              🔊 Read Aloud
+            </button>
+          </div>
+        </div>
+        <div id="idea-error" class="error-box hidden" role="alert"></div>
+      </div>
+
       <button id="btn-start" class="btn btn-blue btn-full" type="button">
         Go!
       </button>
@@ -42,17 +71,25 @@
         Yes, Make My Steps!
       </button>
 
-      <div class="clarify-row">
-        <input
-          id="clarify-input"
-          class="small-input"
-          type="text"
-          maxlength="250"
-          placeholder="Want to change something? Type it here..."
-        />
-        <button id="btn-clarify" class="btn btn-orange" type="button">
-          Change It
-        </button>
+      <div class="input-field-block">
+        <div class="clarify-row">
+          <div class="clarify-input-wrap">
+            <input
+              id="clarify-input"
+              class="small-input"
+              type="text"
+              maxlength="250"
+              placeholder="Want to change something? Type it here..."
+            />
+            <button id="btn-speak-clarify" class="btn btn-purple btn-speak" type="button">
+              🔊 Read Aloud
+            </button>
+          </div>
+          <button id="btn-clarify" class="btn btn-orange" type="button">
+            Change It
+          </button>
+        </div>
+        <div id="clarify-error" class="error-box hidden" role="alert"></div>
       </div>
     </section>
 
