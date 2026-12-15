@@ -86,7 +86,7 @@
       </div>
     </section>
 
-    <!-- 3. Saved Steps View -->
+    <!-- 3. Build Parts & Saved Steps View -->
     <section id="view-steps" class="view hidden">
       <div class="top-bar">
         <time id="steps-date" class="steps-date"></time>
@@ -94,6 +94,22 @@
           New Game
         </button>
       </div>
+
+      <div id="part-buttons-section" class="card parts-card">
+        <div class="parts-header">
+          <h2 class="parts-title">Your Game Build Parts</h2>
+          <button id="btn-speak-parts" class="btn btn-purple btn-speak" type="button">
+            🔊 Read Aloud
+          </button>
+        </div>
+        <p id="parts-hint" class="parts-hint">
+          Tap a button below to get your step-by-step directions! Start with <strong>Part 1: Create Assets</strong>.
+        </p>
+        <div id="part-buttons" class="part-buttons-grid"></div>
+        <div id="steps-error" class="error-box hidden" role="alert"></div>
+      </div>
+
+      <div id="active-part-banner" class="active-part-banner hidden"></div>
       <div id="steps-container" class="chunks"></div>
     </section>
 
