@@ -1,4 +1,4 @@
-const WORKER_URL = "https://scratch-helper.cglanovsky.workers.dev/";
+const WORKER_URL = "https://YOUR-WORKER-NAME.YOUR-SUBDOMAIN.workers.dev";
 const STORAGE_STEPS_KEY = "scratch_builder_saved_steps";
 
 // DOM Elements
@@ -11,6 +11,7 @@ const errorBox = document.getElementById("error-box");
 const ideaInput = document.getElementById("idea-input");
 const btnStart = document.getElementById("btn-start");
 
+const btnSpeakSummary = document.getElementById("btn-speak-summary");
 const summaryText = document.getElementById("summary-text");
 const btnConfirm = document.getElementById("btn-confirm");
 const clarifyInput = document.getElementById("clarify-input");
@@ -22,7 +23,7 @@ const stepsContainer = document.getElementById("steps-container");
 
 // App State
 let conversation = [];
-let speakingChunkIndex = null;
+let speakingTarget = null; // null, "summary", or chunk index number
 
 // --- View Helpers ---
 
@@ -75,6 +76,7 @@ async function callWorker(mode, contents) {
 // --- Step 1 & 2: Summarize & Clarify ---
 
 async function askForSummary(userMessage, isFreshStart) {
+  stopSpeech();
   showError("");
   setLoading(true);
 
@@ -88,7 +90,6 @@ async function askForSummary(userMessage, isFreshStart) {
     const result = await callWorker("summary", updatedConversation);
 
     if (!result.allowed) {
-      // Do not save rejected turn into conversation and do not unlock Confirm
       showError(
         result.message ||
           "I can only help make safe Scratch games! Try a different game idea."
@@ -139,6 +140,7 @@ clarifyInput.addEventListener("keydown", (e) => {
 // --- Step 3: Generate Scratch 3.0 Blockly Steps ---
 
 async function generateScratchSteps() {
+  stopSpeech();
   showError("");
   setLoading(true);
 
@@ -306,64 +308,80 @@ function cleanStepForSpeech(stepText) {
     .replace(/\[([^\]]+)\]/g, (_, code) => cleanBlockForSpeech(code));
 }
 
+function setSpeakButtonState(btn, isSpeaking) {
+  if (!btn) return;
+  if (isSpeaking) {
+    btn.textContent = "⏹ Stop";
+    btn.classList.remove("btn-purple");
+    btn.classList.add("btn-orange");
+  } else {
+    btn.textContent = "🔊 Read Aloud";
+    btn.classList.remove("btn-orange");
+    btn.classList.add("btn-purple");
+  }
+}
+
 function stopSpeech() {
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
-  speakingChunkIndex = null;
+  speakingTarget = null;
   updateSpeakButtons();
 }
 
 function updateSpeakButtons() {
+  setSpeakButtonState(btnSpeakSummary, speakingTarget === "summary");
+
   const buttons = stepsContainer.querySelectorAll(".btn-speak");
   buttons.forEach((btn) => {
     const idx = Number(btn.dataset.chunkIndex);
-    if (idx === speakingChunkIndex) {
-      btn.textContent = "⏹ Stop";
-      btn.classList.remove("btn-purple");
-      btn.classList.add("btn-orange");
-    } else {
-      btn.textContent = "🔊 Read Aloud";
-      btn.classList.remove("btn-orange");
-      btn.classList.add("btn-purple");
-    }
+    setSpeakButtonState(btn, speakingTarget === idx);
   });
 }
 
-function toggleReadChunk(chunk, index) {
+function toggleSpeak(text, target) {
   if (!("speechSynthesis" in window)) {
     showError("Read aloud is not supported in this browser.");
     return;
   }
 
-  if (speakingChunkIndex === index) {
+  if (speakingTarget === target) {
     stopSpeech();
     return;
   }
 
   window.speechSynthesis.cancel();
 
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.rate = 0.92;
+  utterance.onend = () => {
+    speakingTarget = null;
+    updateSpeakButtons();
+  };
+  utterance.onerror = () => {
+    speakingTarget = null;
+    updateSpeakButtons();
+  };
+
+  speakingTarget = target;
+  updateSpeakButtons();
+  window.speechSynthesis.speak(utterance);
+}
+
+btnSpeakSummary.addEventListener("click", () => {
+  const text = summaryText.textContent.trim();
+  if (!text) return;
+  toggleSpeak(text, "summary");
+});
+
+function toggleReadChunk(chunk, index) {
   const spokenParts = [
     chunk.title,
     ...chunk.steps.map(
       (step, i) => `Step ${i + 1}. ${cleanStepForSpeech(step)}`
     ),
   ];
-
-  const utterance = new SpeechSynthesisUtterance(spokenParts.join(". "));
-  utterance.rate = 0.92;
-  utterance.onend = () => {
-    speakingChunkIndex = null;
-    updateSpeakButtons();
-  };
-  utterance.onerror = () => {
-    speakingChunkIndex = null;
-    updateSpeakButtons();
-  };
-
-  speakingChunkIndex = index;
-  updateSpeakButtons();
-  window.speechSynthesis.speak(utterance);
+  toggleSpeak(spokenParts.join(". "), index);
 }
 
 function renderSteps(data) {
