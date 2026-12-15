@@ -1,6 +1,5 @@
-const MODEL = "gemini-2.5-flash";
+const WORKER_URL = "https://YOUR-WORKER-NAME.YOUR-SUBDOMAIN.workers.dev";
 const STORAGE_STEPS_KEY = "scratch_builder_saved_steps";
-const STORAGE_API_KEY = "scratch_builder_api_key";
 
 // DOM Elements
 const viewInput = document.getElementById("view-input");
@@ -21,15 +20,8 @@ const stepsDateEl = document.getElementById("steps-date");
 const btnNew = document.getElementById("btn-new");
 const stepsContainer = document.getElementById("steps-container");
 
-const btnOpenKey = document.getElementById("btn-open-key");
-const keyModal = document.getElementById("key-modal");
-const keyInput = document.getElementById("key-input");
-const btnSaveKey = document.getElementById("btn-save-key");
-const btnCancelKey = document.getElementById("btn-cancel-key");
-
 // App State
 let conversation = [];
-let pendingAction = null;
 let speakingChunkIndex = null;
 
 // --- View Helpers ---
@@ -58,77 +50,26 @@ function showError(message) {
   errorBox.classList.remove("hidden");
 }
 
-// --- API Key Handling ---
+// --- Cloudflare Worker Proxy Call ---
 
-function getApiKey() {
-  return localStorage.getItem(STORAGE_API_KEY) || "";
-}
-
-function openKeyModal(afterSave = null) {
-  pendingAction = afterSave;
-  keyInput.value = getApiKey();
-  keyModal.classList.remove("hidden");
-  keyInput.focus();
-}
-
-function closeKeyModal() {
-  keyModal.classList.add("hidden");
-  pendingAction = null;
-}
-
-btnOpenKey.addEventListener("click", () => openKeyModal());
-btnCancelKey.addEventListener("click", closeKeyModal);
-
-btnSaveKey.addEventListener("click", () => {
-  const key = keyInput.value.trim();
-  if (!key) return;
-  localStorage.setItem(STORAGE_API_KEY, key);
-  const next = pendingAction;
-  closeKeyModal();
-  if (next) next();
-});
-
-// --- Gemini API Call ---
-
-async function callGemini({ contents, systemInstruction, jsonMode = false }) {
-  const apiKey = getApiKey();
-  if (!apiKey) {
-    throw new Error("NO_KEY");
-  }
-
-  const body = {
-    contents,
-    systemInstruction: {
-      parts: [{ text: systemInstruction }]
-    }
-  };
-
-  if (jsonMode) {
-    body.generationConfig = {
-      responseMimeType: "application/json"
-    };
-  }
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  const response = await fetch(url, {
+async function callAI({ contents, systemInstruction, jsonMode = false }) {
+  const response = await fetch(WORKER_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
+    body: JSON.stringify({ contents, systemInstruction, jsonMode }),
   });
 
+  const data = await response.json().catch(() => ({}));
+
   if (!response.ok) {
-    const errData = await response.json().catch(() => ({}));
-    const msg = errData?.error?.message || "Could not reach the AI. Check your API key.";
-    throw new Error(msg);
+    throw new Error(data.error || "Could not reach the AI. Please try again.");
   }
 
-  const data = await response.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) {
+  if (!data.text) {
     throw new Error("The AI sent an empty reply. Please try again.");
   }
-  return text.trim();
+
+  return data.text;
 }
 
 // --- Step 1 & 2: Summarize & Clarify ---
@@ -145,11 +86,6 @@ Rules:
 `.trim();
 
 async function askForSummary(userMessage, isFreshStart) {
-  if (!getApiKey()) {
-    openKeyModal(() => askForSummary(userMessage, isFreshStart));
-    return;
-  }
-
   showError("");
   setLoading(true);
 
@@ -159,30 +95,26 @@ async function askForSummary(userMessage, isFreshStart) {
 
   const updatedConversation = [
     ...conversation,
-    { role: "user", parts: [{ text: userMessage }] }
+    { role: "user", parts: [{ text: userMessage }] },
   ];
 
   try {
-    const reply = await callGemini({
+    const reply = await callAI({
       contents: updatedConversation,
       systemInstruction: SUMMARY_SYSTEM_PROMPT,
-      jsonMode: false
+      jsonMode: false,
     });
 
     conversation = [
       ...updatedConversation,
-      { role: "model", parts: [{ text: reply }] }
+      { role: "model", parts: [{ text: reply }] },
     ];
 
     summaryText.textContent = reply;
     clarifyInput.value = "";
     showView(viewConfirm);
   } catch (err) {
-    if (err.message === "NO_KEY") {
-      openKeyModal(() => askForSummary(userMessage, isFreshStart));
-    } else {
-      showError(err.message);
-    }
+    showError(err.message);
   } finally {
     setLoading(false);
   }
@@ -236,11 +168,6 @@ Rules:
 `.trim();
 
 async function generateScratchSteps() {
-  if (!getApiKey()) {
-    openKeyModal(generateScratchSteps);
-    return;
-  }
-
   showError("");
   setLoading(true);
 
@@ -250,17 +177,17 @@ async function generateScratchSteps() {
       role: "user",
       parts: [
         {
-          text: "Yes, that is right! Now give me the step-by-step Scratch toolbox block instructions in chunks."
-        }
-      ]
-    }
+          text: "Yes, that is right! Now give me the step-by-step Scratch toolbox block instructions in chunks.",
+        },
+      ],
+    },
   ];
 
   try {
-    const raw = await callGemini({
+    const raw = await callAI({
       contents: requestContents,
       systemInstruction: STEPS_SYSTEM_PROMPT,
-      jsonMode: true
+      jsonMode: true,
     });
 
     const cleaned = raw.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
@@ -274,20 +201,16 @@ async function generateScratchSteps() {
       createdAt: new Date().toLocaleDateString(undefined, {
         year: "numeric",
         month: "long",
-        day: "numeric"
+        day: "numeric",
       }),
-      chunks: parsed.chunks
+      chunks: parsed.chunks,
     };
 
     localStorage.setItem(STORAGE_STEPS_KEY, JSON.stringify(savedPayload));
     renderSteps(savedPayload);
     showView(viewSteps);
   } catch (err) {
-    if (err.message === "NO_KEY") {
-      openKeyModal(generateScratchSteps);
-    } else {
-      showError(err.message);
-    }
+    showError(err.message);
   } finally {
     setLoading(false);
   }
@@ -351,7 +274,9 @@ function toggleReadChunk(chunk, index) {
 
   const spokenParts = [
     chunk.title,
-    ...chunk.steps.map((step, i) => `Step ${i + 1}. ${stripBracketsForSpeech(step)}`)
+    ...chunk.steps.map(
+      (step, i) => `Step ${i + 1}. ${stripBracketsForSpeech(step)}`
+    ),
   ];
 
   const utterance = new SpeechSynthesisUtterance(spokenParts.join(". "));
